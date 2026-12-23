@@ -24,9 +24,8 @@ def run_research_pipeline(session_id: int, original_question: str) -> None:
     finally:
         db.close()
 
-    graph = build_research_graph()
-
     try:
+        graph = build_research_graph()
         final_state = graph.invoke({
             "session_id": session_id,
             "original_question": original_question,

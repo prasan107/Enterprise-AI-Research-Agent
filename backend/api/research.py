@@ -8,7 +8,7 @@ results from the /findings, /conclusions, /contradictions endpoints
 once status == "complete".
 """
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from backend.db.database import get_db
@@ -18,8 +18,11 @@ from backend.research.runner import run_research_pipeline
 router = APIRouter(prefix="/research", tags=["research"])
 
 
+MAX_QUESTION_LENGTH = 2000
+
+
 class ResearchRequest(BaseModel):
-    question: str
+    question: str = Field(max_length=MAX_QUESTION_LENGTH)
 
 
 class ResearchResponse(BaseModel):

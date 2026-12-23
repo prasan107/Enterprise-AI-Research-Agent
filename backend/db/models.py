@@ -6,7 +6,7 @@ Define Research Questions -> Search Sources -> Collect Information ->
 Store Sources -> Extract Findings -> Compare Evidence -> Classify Findings ->
 Detect Contradictions -> Generate Conclusions -> Maintain Traceability.
 """
-import datetime
+from datetime import datetime, timezone
 from sqlalchemy import (
     Column, Integer, String, Text, Boolean, ForeignKey, DateTime, UniqueConstraint
 )
@@ -16,7 +16,7 @@ Base = declarative_base()
 
 
 def utcnow():
-    return datetime.datetime.utcnow()
+    return datetime.now(timezone.utc)
 
 
 class ResearchSession(Base):
