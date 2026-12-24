@@ -1,0 +1,15 @@
+
+fastapi
+uvicorn[standard]
+sqlalchemy
+pydantic
+
+chromadb
+sentence-transformers
+
+groq
+tavily-python
+httpx
+
+langgraph
+python-dotenv
