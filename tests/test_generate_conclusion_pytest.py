@@ -8,7 +8,7 @@ from backend.research import graph
 # 1. Successful conclusion generation and storage
 
 @patch("backend.db.database.SessionLocal")
-@patch("backend.services.ai_service.AIService")
+@patch("backend.research.graph.AIService")
 @patch("backend.db.repositories.get_findings_for_question")
 @patch("backend.db.repositories.get_relationships_for_findings")
 @patch("backend.db.repositories.create_conclusion")
@@ -99,7 +99,7 @@ def test_valid_conclusion_is_saved_and_returned(
 # 2. No findings: skip conclusion generation
 
 @patch("backend.db.database.SessionLocal")
-@patch("backend.services.ai_service.AIService")
+@patch("backend.research.graph.AIService")
 @patch("backend.db.repositories.get_findings_for_question")
 def test_no_findings_skips_conclusion_generation(
     mock_get_findings,
@@ -129,7 +129,7 @@ def test_no_findings_skips_conclusion_generation(
 # 3. LLM failure: do not save a conclusion
 
 @patch("backend.db.database.SessionLocal")
-@patch("backend.services.ai_service.AIService")
+@patch("backend.research.graph.AIService")
 @patch("backend.db.repositories.get_findings_for_question")
 @patch("backend.db.repositories.get_relationships_for_findings")
 @patch("backend.db.repositories.create_conclusion")
@@ -178,7 +178,7 @@ def test_llm_failure_does_not_save_conclusion(
 # 4. Empty AI response: do not save a conclusion
 
 @patch("backend.db.database.SessionLocal")
-@patch("backend.services.ai_service.AIService")
+@patch("backend.research.graph.AIService")
 @patch("backend.db.repositories.get_findings_for_question")
 @patch("backend.db.repositories.get_relationships_for_findings")
 @patch("backend.db.repositories.create_conclusion")
@@ -225,7 +225,7 @@ def test_empty_ai_response_does_not_save_conclusion(
 # 5. Non-contradictory relationships: contradiction flag must be False
 
 @patch("backend.db.database.SessionLocal")
-@patch("backend.services.ai_service.AIService")
+@patch("backend.research.graph.AIService")
 @patch("backend.db.repositories.get_findings_for_question")
 @patch("backend.db.repositories.get_relationships_for_findings")
 @patch("backend.db.repositories.create_conclusion")
@@ -299,7 +299,7 @@ def test_non_contradictory_relationships_are_not_flagged(
 # 6. Invalid question index: services must not initialize
 
 @patch("backend.db.database.SessionLocal")
-@patch("backend.services.ai_service.AIService")
+@patch("backend.research.graph.AIService")
 def test_invalid_question_index_returns_error_without_initializing_services(
     mock_ai_service,
     mock_session,
@@ -323,7 +323,7 @@ def test_invalid_question_index_returns_error_without_initializing_services(
 # 7. Unexpected database/repository error: catch and close session
 
 @patch("backend.db.database.SessionLocal")
-@patch("backend.services.ai_service.AIService")
+@patch("backend.research.graph.AIService")
 @patch("backend.db.repositories.get_findings_for_question")
 def test_unexpected_error_is_caught_and_database_is_closed(
     mock_get_findings,

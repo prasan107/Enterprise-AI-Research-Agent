@@ -5,8 +5,8 @@ from unittest.mock import MagicMock, patch
 from backend.research import graph
 
 
-@patch("backend.services.chroma_service.get_chroma_service")
-@patch("backend.services.ai_service.AIService")
+@patch("backend.research.graph.get_chroma_service")
+@patch("backend.research.graph.AIService")
 @patch("backend.db.repositories.create_finding")
 @patch("backend.db.repositories.get_source")
 @patch("backend.db.database.SessionLocal")
@@ -82,8 +82,8 @@ def test_valid_finding_is_saved_and_returned(
     db.close.assert_called_once()
 
 
-@patch("backend.services.chroma_service.get_chroma_service")
-@patch("backend.services.ai_service.AIService")
+@patch("backend.research.graph.get_chroma_service")
+@patch("backend.research.graph.AIService")
 @patch("backend.db.repositories.create_finding")
 @patch("backend.db.repositories.get_source")
 @patch("backend.db.database.SessionLocal")
@@ -142,8 +142,8 @@ def test_invalid_findings_are_skipped(
     db.close.assert_called_once()
 
 
-@patch("backend.services.chroma_service.get_chroma_service")
-@patch("backend.services.ai_service.AIService")
+@patch("backend.research.graph.get_chroma_service")
+@patch("backend.research.graph.AIService")
 @patch("backend.db.repositories.get_source")
 @patch("backend.db.database.SessionLocal")
 def test_missing_and_empty_sources_are_skipped(
@@ -187,8 +187,8 @@ def test_missing_and_empty_sources_are_skipped(
     db.close.assert_called_once()
 
 
-@patch("backend.services.chroma_service.get_chroma_service")
-@patch("backend.services.ai_service.AIService")
+@patch("backend.research.graph.get_chroma_service")
+@patch("backend.research.graph.AIService")
 @patch("backend.db.repositories.create_finding")
 @patch("backend.db.repositories.get_source")
 @patch("backend.db.database.SessionLocal")
@@ -245,8 +245,8 @@ def test_chroma_failure_does_not_discard_saved_finding(
     db.close.assert_called_once()
 
 
-@patch("backend.services.chroma_service.get_chroma_service")
-@patch("backend.services.ai_service.AIService")
+@patch("backend.research.graph.get_chroma_service")
+@patch("backend.research.graph.AIService")
 @patch("backend.db.repositories.create_finding")
 @patch("backend.db.repositories.get_source")
 @patch("backend.db.database.SessionLocal")
@@ -308,8 +308,8 @@ def test_extraction_failure_on_one_source_does_not_stop_next_source(
     db.close.assert_called_once()
 
 
-@patch("backend.services.chroma_service.get_chroma_service")
-@patch("backend.services.ai_service.AIService")
+@patch("backend.research.graph.get_chroma_service")
+@patch("backend.research.graph.AIService")
 @patch("backend.db.repositories.get_source")
 @patch("backend.db.database.SessionLocal")
 def test_source_content_is_truncated_before_ai_extraction(
@@ -351,8 +351,8 @@ def test_source_content_is_truncated_before_ai_extraction(
 
     db.close.assert_called_once()
 
-@patch("backend.services.chroma_service.get_chroma_service")
-@patch("backend.services.ai_service.AIService")
+@patch("backend.research.graph.get_chroma_service")
+@patch("backend.research.graph.AIService")
 @patch("backend.db.database.SessionLocal")
 def test_invalid_question_index_returns_error_without_initializing_services(
     mock_session,

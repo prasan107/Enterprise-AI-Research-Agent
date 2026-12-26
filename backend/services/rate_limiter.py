@@ -1,6 +1,9 @@
+
 import time
 import threading
 from collections import deque
+
+from backend.research.cancellation import ResearchCancelled
 
 
 class RateLimiter:
@@ -16,15 +19,33 @@ class RateLimiter:
     """
 
     def __init__(self, max_requests: int = 28, window_seconds: int = 60):
+        if max_requests < 1:
+            raise ValueError("max_requests must be at least 1")
+
+        if window_seconds <= 0:
+            raise ValueError("window_seconds must be greater than zero")
+
         self.max_requests = max_requests
         self.window_seconds = window_seconds
         self.timestamps = deque()
         self.lock = threading.Lock()
 
-    def acquire(self) -> None:
-        """Wait only when the request limit has been reached."""
+    @staticmethod
+    def _check_cancelled(cancellation_event=None) -> None:
+        if cancellation_event is not None and cancellation_event.is_set():
+            raise ResearchCancelled("Research session was cancelled.")
+
+    def acquire(self, cancellation_event=None) -> None:
+        """
+        Wait until a request slot becomes available.
+
+        If a cancellation event is supplied, waiting is interruptible.
+        Existing callers can continue using acquire() without arguments.
+        """
 
         while True:
+            self._check_cancelled(cancellation_event)
+
             with self.lock:
                 now = time.monotonic()
 
@@ -36,6 +57,7 @@ class RateLimiter:
                     self.timestamps.popleft()
 
                 if len(self.timestamps) < self.max_requests:
+                    self._check_cancelled(cancellation_event)
                     self.timestamps.append(now)
                     return
 
@@ -44,4 +66,11 @@ class RateLimiter:
                 )
 
             if wait_time > 0:
-                time.sleep(wait_time)
+                if cancellation_event is not None:
+                    if cancellation_event.wait(wait_time):
+                        raise ResearchCancelled(
+                            "Research session was cancelled while "
+                            "waiting for rate-limit capacity."
+                        )
+                else:
+                    time.sleep(wait_time)

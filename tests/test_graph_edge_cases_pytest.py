@@ -81,7 +81,7 @@ def test_compare_findings_returns_early_with_fewer_than_two_findings():
 
     with (
         patch("backend.db.database.SessionLocal", return_value=db),
-        patch("backend.services.ai_service.AIService") as mock_ai,
+        patch("backend.research.graph.AIService") as mock_ai,
         patch(
             "backend.db.repositories.get_findings_for_question",
             return_value=[make_finding(10, 1, "Only one claim")],
@@ -105,7 +105,7 @@ def test_compare_findings_handles_same_source_pair():
 
     with (
         patch("backend.db.database.SessionLocal", return_value=db),
-        patch("backend.services.ai_service.AIService"),
+        patch("backend.research.graph.AIService"),
         patch(
             "backend.db.repositories.get_findings_for_question",
             return_value=[
@@ -167,7 +167,7 @@ def test_comparison_failure_does_not_stop_remaining_pairs():
 
     with (
         patch("backend.db.database.SessionLocal", return_value=db),
-        patch("backend.services.ai_service.AIService"),
+        patch("backend.research.graph.AIService"),
         patch(
             "backend.db.repositories.get_findings_for_question",
             return_value=findings,

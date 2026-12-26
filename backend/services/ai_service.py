@@ -1,7 +1,10 @@
+
 import json
 import logging
+import threading
 import time
 
+from backend.research.cancellation import ResearchCancelled
 from .groq_service import GroqLLMService
 
 logger = logging.getLogger(__name__)
@@ -20,6 +23,16 @@ class AIService:
 
     def __init__(self, llm: GroqLLMService | None = None):
         self.llm = llm or GroqLLMService()
+
+    @staticmethod
+    def _check_cancelled(cancellation_event=None) -> None:
+        if (
+            cancellation_event is not None
+            and cancellation_event.is_set()
+        ):
+            raise ResearchCancelled(
+                "Research session was cancelled."
+            )
 
     def _parse_json(self, response: str):
         """
@@ -82,26 +95,47 @@ class AIService:
         prompt: str,
         max_tokens: int,
         temperature: float,
+        cancellation_event: threading.Event | None = None,
     ):
         """
         Call the LLM and parse the response as JSON.
 
         Retries malformed or empty JSON responses a limited number
-        of times.
+        of times. Cancellation interrupts retry waiting.
         """
 
         last_error = None
 
         for attempt in range(self.MAX_JSON_RETRIES + 1):
+            self._check_cancelled(cancellation_event)
 
             try:
-                response = self.llm.complete(
-                    prompt,
-                    max_tokens=max_tokens,
-                    temperature=temperature,
-                )
+                # Preserve compatibility with existing callers and
+                # test doubles when cancellation is not being used.
+                if cancellation_event is None:
+                    response = self.llm.complete(
+                        prompt,
+                        max_tokens=max_tokens,
+                        temperature=temperature,
+                    )
+                else:
+                    response = self.llm.complete(
+                        prompt,
+                        max_tokens=max_tokens,
+                        temperature=temperature,
+                        cancellation_event=cancellation_event,
+                    )
 
-                return self._parse_json(response)
+                self._check_cancelled(cancellation_event)
+
+                result = self._parse_json(response)
+
+                self._check_cancelled(cancellation_event)
+
+                return result
+
+            except ResearchCancelled:
+                raise
 
             except ValueError as exc:
                 last_error = exc
@@ -113,9 +147,14 @@ class AIService:
                         self.MAX_JSON_RETRIES,
                     )
 
-                    time.sleep(1)
-
-                    continue
+                    if cancellation_event is not None:
+                        if cancellation_event.wait(1):
+                            raise ResearchCancelled(
+                                "Research session was cancelled "
+                                "during JSON retry wait."
+                            )
+                    else:
+                        time.sleep(1)
 
             except Exception:
                 # Provider/network/rate-limit failures should not
@@ -127,11 +166,17 @@ class AIService:
             f"{self.MAX_JSON_RETRIES + 1} attempts."
         ) from last_error
 
-    def plan_research(self, question: str) -> dict:
+    def plan_research(
+        self,
+        question: str,
+        cancellation_event: threading.Event | None = None,
+    ) -> dict:
         """
         Break a research question into distinct researchable
         sub-questions.
         """
+
+        self._check_cancelled(cancellation_event)
 
         prompt = f"""
 You are an enterprise research planning assistant.
@@ -169,7 +214,10 @@ Research question:
             prompt,
             max_tokens=2000,
             temperature=0.2,
+            cancellation_event=cancellation_event,
         )
+
+        self._check_cancelled(cancellation_event)
 
         if not isinstance(result, dict):
             raise ValueError(
@@ -194,10 +242,13 @@ Research question:
         self,
         source_content: str,
         sub_question: str,
+        cancellation_event: threading.Event | None = None,
     ) -> list[dict]:
         """
         Extract atomic evidence-based findings from a source.
         """
+
+        self._check_cancelled(cancellation_event)
 
         prompt = f"""
 You are an evidence extraction assistant.
@@ -247,7 +298,10 @@ Source content:
             prompt,
             max_tokens=2800,
             temperature=0.1,
+            cancellation_event=cancellation_event,
         )
+
+        self._check_cancelled(cancellation_event)
 
         if not isinstance(result, dict):
             raise ValueError(
@@ -266,10 +320,13 @@ Source content:
     def generate_search_queries(
         self,
         sub_question: str,
+        cancellation_event: threading.Event | None = None,
     ) -> list[str]:
         """
         Generate focused web-search queries for a research sub-question.
         """
+
+        self._check_cancelled(cancellation_event)
 
         prompt = f"""
 You are an enterprise research search assistant.
@@ -304,7 +361,10 @@ Research sub-question:
             prompt,
             max_tokens=1000,
             temperature=0.1,
+            cancellation_event=cancellation_event,
         )
+
+        self._check_cancelled(cancellation_event)
 
         if not isinstance(result, dict):
             raise ValueError(
@@ -335,10 +395,13 @@ Research sub-question:
         self,
         finding_a: str,
         finding_b: str,
+        cancellation_event: threading.Event | None = None,
     ) -> dict:
         """
         Compare two findings and determine their relationship.
         """
+
+        self._check_cancelled(cancellation_event)
 
         prompt = f"""
 Compare these two research findings.
@@ -383,7 +446,10 @@ Finding B:
             prompt,
             max_tokens=1200,
             temperature=0.0,
+            cancellation_event=cancellation_event,
         )
+
+        self._check_cancelled(cancellation_event)
 
         if not isinstance(result, dict):
             raise ValueError(
@@ -415,11 +481,14 @@ Finding B:
         self,
         findings: list[dict],
         relationships: list[dict] | None = None,
+        cancellation_event: threading.Event | None = None,
     ) -> str:
         """
         Generate an evidence-based conclusion from findings and
         their relationships.
         """
+
+        self._check_cancelled(cancellation_event)
 
         prompt = f"""
 You are an enterprise research synthesis assistant.
@@ -444,11 +513,21 @@ Evidence relationships:
 Return ONLY the conclusion text.
 """
 
-        response = self.llm.complete(
-            prompt,
-            max_tokens=1800,
-            temperature=0.2,
-        )
+        if cancellation_event is None:
+            response = self.llm.complete(
+                prompt,
+                max_tokens=1800,
+                temperature=0.2,
+            )
+        else:
+            response = self.llm.complete(
+                prompt,
+                max_tokens=1800,
+                temperature=0.2,
+                cancellation_event=cancellation_event,
+            )
+
+        self._check_cancelled(cancellation_event)
 
         if not response or not response.strip():
             raise ValueError(

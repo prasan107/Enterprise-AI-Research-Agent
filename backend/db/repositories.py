@@ -204,3 +204,30 @@ def get_conclusions_for_session(db: Session, session_id: int) -> list[models.Con
 def log_pipeline_error(db: Session, session_id: int, node: str, detail: str) -> None:
     db.add(models.PipelineError(session_id=session_id, node=node, detail=detail))
     db.commit()
+
+
+def transition_session_status(
+    db: Session,
+    session_id: int,
+    allowed_statuses: list[str],
+    new_status: str,
+) -> bool:
+    """
+    Atomically update a session only when its current status is allowed.
+
+    Returns True if exactly one session was updated.
+    """
+    updated = (
+        db.query(models.ResearchSession)
+        .filter(
+            models.ResearchSession.id == session_id,
+            models.ResearchSession.status.in_(allowed_statuses),
+        )
+        .update(
+            {"status": new_status},
+            synchronize_session=False,
+        )
+    )
+
+    db.commit()
+    return updated == 1
