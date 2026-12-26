@@ -1,4 +1,4 @@
-﻿from types import SimpleNamespace
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from backend.research import graph
@@ -17,7 +17,7 @@ def make_finding(finding_id, source_id, claim):
 @patch("backend.db.repositories.get_relationship_between")
 @patch("backend.db.repositories.get_findings_for_question")
 @patch("backend.db.database.SessionLocal")
-@patch("backend.services.ai_service.AIService")
+@patch("backend.research.graph.AIService")
 def test_comparison_uses_canonical_id_order(
     mock_ai,
     mock_session,
@@ -71,7 +71,7 @@ def test_comparison_uses_canonical_id_order(
 @patch("backend.db.repositories.get_relationship_between")
 @patch("backend.db.repositories.get_findings_for_question")
 @patch("backend.db.database.SessionLocal")
-@patch("backend.services.ai_service.AIService")
+@patch("backend.research.graph.AIService")
 def test_existing_relationship_is_reused_without_llm_call(
     mock_ai,
     mock_session,
@@ -117,7 +117,7 @@ def test_existing_relationship_is_reused_without_llm_call(
 @patch("backend.db.repositories.get_relationship_between")
 @patch("backend.db.repositories.get_findings_for_question")
 @patch("backend.db.database.SessionLocal")
-@patch("backend.services.ai_service.AIService")
+@patch("backend.research.graph.AIService")
 def test_reused_relationships_do_not_consume_comparison_limit(
     mock_ai,
     mock_session,
@@ -201,7 +201,7 @@ def test_cross_source_pairs_are_prioritized():
 
     with (
         patch("backend.db.database.SessionLocal", return_value=db),
-        patch("backend.services.ai_service.AIService"),
+        patch("backend.research.graph.AIService"),
         patch(
             "backend.db.repositories.get_findings_for_question",
             return_value=findings,
@@ -262,7 +262,7 @@ def test_comparison_count_never_exceeds_maximum_limit():
 
     with (
         patch("backend.db.database.SessionLocal", return_value=db),
-        patch("backend.services.ai_service.AIService"),
+        patch("backend.research.graph.AIService"),
         patch(
             "backend.db.repositories.get_findings_for_question",
             return_value=findings,
