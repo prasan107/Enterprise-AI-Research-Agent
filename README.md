@@ -6,7 +6,9 @@ An AI-powered enterprise research system built for the **MODUS Enterprise AI Bui
 
 The application accepts a research question, breaks it into focused sub-questions, searches for relevant information, checks previously collected knowledge, compares evidence across sources, detects contradictions, and generates traceable conclusions.
 
-The goal is to make multi-dimensional research more systematic, reusable, and transparent.
+The system also supports interruptible research execution, allowing users to cancel active research sessions while preserving findings already collected.
+
+The goal is to make multi-dimensional research more systematic, reusable, transparent, and reliable.
 
 ## What the Application Does
 
@@ -25,6 +27,7 @@ The system performs the following workflow:
 7. **Contradiction Detection** – Identifies stored contradiction relationships through deterministic filtering.
 8. **Conclusion Generation** – Produces conclusions supported by collected findings and their sources.
 9. **Knowledge Persistence** – Stores research sessions, findings, relationships, and conclusions for later retrieval and reuse.
+10. **Research Cancellation** – Supports cancellation of active research sessions, including cancellation-aware workflow execution and preservation of already collected findings.
 
 ## Architecture
 
@@ -34,6 +37,10 @@ The application uses a modular architecture with a Streamlit frontend, FastAPI b
 flowchart TD
     UI[Streamlit Frontend] -->|HTTP| API[FastAPI Backend]
     API -->|Background Task| G[LangGraph Workflow]
+
+    UI -->|Cancel Request| API
+    API --> CM[Cancellation Manager]
+    CM -->|Cancellation Event| G
 
     G --> P[Plan Research]
     P --> K[Check Existing Knowledge]
@@ -56,7 +63,7 @@ flowchart TD
     G <--> DB[(SQLite Database)]
     CON --> DB
 
-    API -->|Retrieve Results| UI
+    API -->|Retrieve Results and Status| UI
 ```
 
 ### Architecture Components
@@ -71,6 +78,7 @@ flowchart TD
 | ChromaDB | Stores and retrieves semantically similar findings |
 | Sentence Transformers | Generates text embeddings |
 | SQLite | Persists sessions, questions, findings, relationships, and conclusions |
+| Cancellation Manager | Coordinates cancellation requests across active research sessions |
 
 ### Knowledge Reuse
 
@@ -92,13 +100,17 @@ It provides a functional interface for interacting with the research workflow:
 - Start a new research session.
 - Poll the backend for workflow progress.
 - Load an existing research session using its session ID.
+- Cancel an active research session.
+- View cancellation progress and session status.
 - View extracted findings.
 - View generated conclusions.
 - Review detected contradictions.
 
 Research results are organized into separate **Findings**, **Conclusions**, and **Contradictions** tabs, with information grouped by research dimension.
 
-The current frontend is a functional research interface rather than a fully customized production-style dashboard. Visual and interaction improvements are planned as a separate enhancement.
+The Cancel Research functionality allows users to interrupt active research. Findings already persisted before cancellation remain available when the session is loaded again.
+
+The current frontend is a functional research interface rather than a fully customized production-style dashboard. Visual improvements remain a separate enhancement.
 
 ## API Endpoints
 
@@ -110,11 +122,39 @@ The FastAPI backend exposes the following research and health-check endpoints.
 | `POST` | `/research` | Create a research session and initiate the background workflow |
 | `GET` | `/research` | Retrieve research sessions |
 | `GET` | `/research/{session_id}` | Retrieve a research session and its status |
+| `POST` | `/research/{session_id}/cancel` | Request cancellation of an active research session |
 | `GET` | `/research/{session_id}/findings` | Retrieve extracted findings |
 | `GET` | `/research/{session_id}/conclusions` | Retrieve generated conclusions |
 | `GET` | `/research/{session_id}/contradictions` | Retrieve detected contradictions |
 
 For implementation details, see `backend/api/research.py`.
+
+## Research Cancellation
+
+The application implements end-to-end cancellation across the API, research runner, LangGraph workflow, AI service layer, and frontend.
+
+### Cancellation Flow
+
+1. The user requests cancellation through the frontend.
+2. The frontend sends a cancellation request to the FastAPI endpoint.
+3. The backend updates the session status to `cancelling`.
+4. The Cancellation Manager signals the active research execution using a thread-safe cancellation event.
+5. LangGraph nodes check the cancellation event at appropriate execution boundaries.
+6. Cancellation-aware AI requests, rate-limiter waits, and retry delays can be interrupted.
+7. The research runner finalizes the session with the `cancelled` status.
+
+### Cancellation Features
+
+- Thread-safe cancellation management for active research sessions.
+- Cancellation-aware LangGraph node execution.
+- Cancellation checks around external AI and search operations.
+- Interruptible rate-limiter waits and retry delays.
+- Safe handling of cancellation and completion status transitions.
+- Preservation of findings already stored before cancellation.
+- Frontend status handling for `cancelling` and `cancelled`.
+- Handling of cancellation requests when a session is already terminal or no longer has an active execution.
+
+Cancellation is cooperative: an external operation already in progress may need to return before execution can stop. The workflow checks cancellation at defined boundaries rather than forcibly terminating an external API request.
 
 ## Database Design
 
@@ -154,11 +194,13 @@ ChromaDB complements the relational database by enabling semantic retrieval of p
 
 ## Engineering Upgrades
 
-- **Automated testing:** 80 tests passing across application components and workflow behavior.
+- **Automated testing:** 105 tests passing across application components, API behavior, workflow execution, cancellation, and persistence.
+- **End-to-end cancellation:** Implemented cancellation support across the API, LangGraph workflow, AI service layer, rate limiter, and frontend.
 - **Persistent container storage:** Docker Compose uses the named `research_agent_data` volume to preserve application data.
 - **Continuous integration:** GitHub Actions runs the test suite on pushes and pull requests targeting `main`.
 - **Container health checks:** The backend exposes a health endpoint, and the frontend waits for the backend health check before starting.
 - **Separated services:** FastAPI and Streamlit run as independent Docker Compose services.
+- **Cancellation testing:** Added dedicated tests for cancellation management, graph execution, runner behavior, Groq integration, and rate-limiter interruption.
 
 ## Engineering Issues Identified and Resolved
 
@@ -188,12 +230,25 @@ The research workflow needed to preserve session data and support reuse across a
 
 **Resolution:** Used SQLite and ChromaDB persistence with a named Docker Compose volume, and verified that stored data remained available after restarting the containers.
 
+### 5. Research Cancellation and Execution Reliability
+
+The application initially needed a reliable way to stop active research execution without losing findings that had already been collected.
+
+**Resolution:** Implemented a shared cancellation manager, cancellation-aware graph execution, interruptible AI service and rate-limiter waits, safe session status transitions, and frontend cancellation controls.
+
+### 6. Automated Test Isolation
+
+Some comparison tests initialized the actual AI service because they mocked the original service import path rather than the import used by the research graph.
+
+**Resolution:** Corrected the mock targets to patch `backend.research.graph.AIService`, allowing the tests to run independently of a real Groq API key.
+
 ## Known Limitations
 
 - Research quality depends on the quality and availability of external sources.
 - LLM-generated findings and conclusions require human review.
 - Semantic similarity does not guarantee factual equivalence between findings.
 - Web search and LLM inference depend on external API availability and usage limits.
+- Cancellation is cooperative and cannot guarantee immediate termination of an already-running external request.
 - The frontend currently provides functional research controls and result tabs rather than a fully customized dashboard.
 - The application has been tested locally using Docker Compose but has not been deployed to a production cloud environment.
 
@@ -357,10 +412,11 @@ Use it only when you intentionally want to remove persisted application data.
 3. Start a new research session.
 4. Allow the workflow to plan sub-questions and collect relevant evidence.
 5. Monitor the session as the backend processes the research.
-6. Review findings organized by research dimension.
-7. Examine comparisons and detected contradictions.
-8. Review the generated conclusions and their supporting evidence.
-9. Revisit an existing session using its session ID.
+6. Cancel the research if necessary using the Cancel Research control.
+7. Review findings organized by research dimension.
+8. Examine comparisons and detected contradictions.
+9. Review the generated conclusions and their supporting evidence.
+10. Revisit an existing session using its session ID.
 
 ## Testing and Verification
 
@@ -372,13 +428,13 @@ Run the test suite:
 python -m pytest -q
 ```
 
-**Latest verified test result:**
+**Latest verified local test result:**
 
 ```text
-80 passed, 3 warnings
+105 passed, 3 warnings
 ```
 
-The warnings were deprecation-related and did not cause test failures.
+The warnings are deprecation-related and did not cause test failures.
 
 ### GitHub Actions
 
@@ -396,6 +452,8 @@ The workflow:
 
 CI runs on pushes and pull requests targeting the `main` branch.
 
+**Latest verified GitHub Actions result:** Successful for commit `63ac067` (`Fix AI service mocking in comparison tests`).
+
 ### Docker Verification
 
 The following were verified during local testing:
@@ -406,6 +464,7 @@ The following were verified during local testing:
 - Backend health endpoint responds successfully.
 - SQLite data persists after container restart.
 - ChromaDB data persists after container restart, with 103 stored findings observed during verification.
+- Research cancellation was tested, and previously stored findings remained available after cancellation.
 
 These results describe local testing, not a production cloud deployment.
 
@@ -456,7 +515,14 @@ Enterprise-AI-Research-Agent/
 │   │   ├── database.py
 │   │   └── repositories.py
 │   ├── research/
+│   │   ├── cancellation.py
 │   │   ├── graph.py
+│   │   ├── runner.py
+│   │   └── ...
+│   ├── services/
+│   │   ├── ai_service.py
+│   │   ├── groq_service.py
+│   │   ├── rate_limiter.py
 │   │   └── ...
 │   └── main.py
 │
